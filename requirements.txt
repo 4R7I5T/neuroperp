@@ -1,0 +1,11 @@
+# Core (paper mode runs with just these)
+requests>=2.31
+
+# Neurons: the cl-sdk simulator (drop-in for the on-device `cl` package).
+# On real hardware the on-device `cl` package is already installed and takes over.
+cl-sdk>=1.0.0            # Python 3.12+ required
+
+# Live trading only (keep commented until you've read Phoenix onboarding):
+# solders>=0.21
+# solana>=0.34
+# python-dotenv>=1.0

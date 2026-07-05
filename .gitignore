@@ -1,0 +1,28 @@
+# secrets & keys — never commit
+.env
+*.env
+.env.*
+*.key
+*.pem
+*keypair*.json
+*wallet*.json
+trader.json
+id.json
+secrets*
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# runtime / logs
+*.log
+*.pid
+bridge.log
+
+# os / editor
+.DS_Store
+.vscode/
+.idea/

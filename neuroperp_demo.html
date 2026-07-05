@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NEUROPERP · wetware-in-the-loop perpetuals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --void:#0A090E; --panel:#141019; --panel2:#1B1622; --line:#2A2333;
+    --cell:#4DE1FF;          /* electrode signal / long / up-lean */
+    --cell-dim:#1d4b58;
+    --stim:#FFB020;          /* stimulation feedback */
+    --up:#46E5A0; --down:#FF5D73;
+    --ink:#ECE8F2; --mute:#948DA6; --dim:#5A5468;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --disp:'Space Grotesk',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--void);color:var(--ink);font-family:var(--mono);
+    -webkit-font-smoothing:antialiased;font-size:14px;line-height:1.45}
+  body{background:
+    radial-gradient(900px 500px at 82% -8%, rgba(77,225,255,.06), transparent 60%),
+    radial-gradient(700px 500px at 4% 108%, rgba(255,176,32,.05), transparent 55%),
+    var(--void);
+    min-height:100vh;padding:18px}
+  .wrap{max-width:1240px;margin:0 auto}
+  a{color:var(--cell);text-decoration:none;border-bottom:1px solid var(--cell-dim)}
+
+  /* ---- top bar ---- */
+  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+    padding:4px 2px 18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+  .mark{width:30px;height:30px;flex:none;position:relative}
+  .mark::before,.mark::after{content:"";position:absolute;inset:0;border-radius:50%}
+  .mark::before{border:1.5px solid var(--cell);opacity:.9;
+    box-shadow:0 0 14px rgba(77,225,255,.5);animation:pulse 2.6s ease-in-out infinite}
+  .mark::after{inset:9px;background:var(--stim);border-radius:50%;filter:blur(1px);
+    box-shadow:0 0 12px var(--stim)}
+  @keyframes pulse{0%,100%{transform:scale(.86);opacity:.55}50%{transform:scale(1.04);opacity:1}}
+  .brand{display:flex;flex-direction:column;line-height:1.05}
+  .brand b{font-family:var(--disp);font-weight:700;font-size:21px;letter-spacing:.14em}
+  .brand span{color:var(--mute);font-size:11px;letter-spacing:.28em;text-transform:uppercase;margin-top:3px}
+  .pills{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap;align-items:center}
+  .pill{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);
+    border:1px solid var(--line);padding:6px 10px;border-radius:999px;white-space:nowrap;
+    display:flex;align-items:center;gap:6px}
+  .pill i{width:6px;height:6px;border-radius:50%;background:var(--cell);box-shadow:0 0 8px var(--cell)}
+  .pill.paper i{background:var(--stim);box-shadow:0 0 8px var(--stim)}
+  .pill.mkt{color:var(--ink)}
+  .btn{font-family:var(--mono);font-weight:600;font-size:13px;letter-spacing:.08em;
+    text-transform:uppercase;cursor:pointer;color:var(--void);background:var(--cell);
+    border:none;padding:10px 20px;border-radius:8px;transition:.15s;
+    box-shadow:0 0 0 rgba(77,225,255,.0)}
+  .btn:hover{box-shadow:0 0 22px rgba(77,225,255,.4)}
+  .btn.paused{background:var(--stim)}
+  .btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+  /* ---- layout ---- */
+  .grid{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}
+  .col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid var(--line);border-radius:12px;padding:14px 15px;min-width:0}
+  .card h2{font-family:var(--mono);font-weight:500;font-size:10.5px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--mute);margin:0 0 12px;display:flex;
+    justify-content:space-between;align-items:center;gap:8px}
+  .card h2 .tag{color:var(--dim);font-size:10px;letter-spacing:.14em}
+
+  canvas{display:block;width:100%;border-radius:8px}
+  #mea{background:#0c0a11;height:300px;border:1px solid #221c2c}
+  #raster{background:#0c0a11;height:74px;margin-top:10px;border:1px solid #221c2c}
+  #spark{background:#0c0a11;height:112px;border:1px solid #221c2c}
+
+  /* readouts */
+  .rowline{display:flex;justify-content:space-between;align-items:baseline;
+    padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.05);gap:10px}
+  .rowline:last-child{border-bottom:none}
+  .rowline label{color:var(--mute);font-size:11.5px;letter-spacing:.06em}
+  .rowline .v{font-variant-numeric:tabular-nums;font-weight:500;font-size:14px;text-align:right}
+  .big{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .sub{color:var(--mute);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+  .up{color:var(--up)} .down{color:var(--down)} .cyan{color:var(--cell)} .amber{color:var(--stim)}
+  .flat{color:var(--mute)}
+
+  /* health bar */
+  .health{height:7px;border-radius:4px;background:#241d2e;overflow:hidden;margin-top:4px}
+  .health > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--up),var(--cell));
+    transition:width .4s ease, background .4s ease}
+
+  /* controls */
+  .ctrl{display:flex;flex-direction:column;gap:13px}
+  .knob{display:flex;flex-direction:column;gap:5px}
+  .knob .top{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);letter-spacing:.05em}
+  .knob .top b{color:var(--ink);font-weight:500}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:3px;
+    background:#2c2437;outline:none;margin:5px 0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+    background:var(--cell);cursor:pointer;box-shadow:0 0 10px rgba(77,225,255,.6);border:2px solid var(--void)}
+  input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--cell);
+    cursor:pointer;border:2px solid var(--void)}
+  .toggle{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--mute)}
+  .sw{position:relative;width:40px;height:22px;background:#2c2437;border-radius:999px;cursor:pointer;transition:.2s;flex:none}
+  .sw.on{background:var(--cell-dim)}
+  .sw i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mute);transition:.2s}
+  .sw.on i{left:21px;background:var(--cell);box-shadow:0 0 10px var(--cell)}
+
+  /* log */
+  #log{height:210px;overflow:auto;font-size:12px;line-height:1.65;
+    padding-right:6px;scrollbar-width:thin;scrollbar-color:#332a40 transparent}
+  #log::-webkit-scrollbar{width:7px} #log::-webkit-scrollbar-thumb{background:#332a40;border-radius:4px}
+  .ln{display:flex;gap:9px;white-space:nowrap;opacity:0;animation:fadein .25s forwards}
+  @keyframes fadein{to{opacity:1}}
+  .ln .t{color:var(--dim);flex:none}
+  .ln .g{flex:none;width:64px;letter-spacing:.08em}
+  .ln .m{color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+  .g-read{color:var(--cell)} .g-dec{color:var(--ink)} .g-buy{color:var(--up)}
+  .g-sell{color:var(--down)} .g-fill{color:var(--mute)} .g-stim{color:var(--stim)}
+  .g-liq{color:var(--down);font-weight:600} .g-fund{color:var(--dim)}
+
+  /* under the hood */
+  .uth{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:11px;align-items:baseline}
+  .uth b{color:var(--cell);font-weight:500;letter-spacing:.08em}
+  .uth code{color:var(--mute);font-size:11px;word-break:break-all}
+
+  footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);
+    color:var(--dim);font-size:11px;line-height:1.6}
+  footer b{color:var(--stim)}
+
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:10.5px;color:var(--mute);margin-top:10px}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:9px;height:9px;border-radius:2px;flex:none}
+
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){*{animation-duration:.001s!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark" aria-hidden="true"></div>
+    <div class="brand">
+      <b>NEUROPERP</b>
+      <span>wetware-in-the-loop perpetuals</span>
+    </div>
+    <div class="pills">
+      <span class="pill"><i></i>culture: cl-sdk sim</span>
+      <span class="pill paper"><i></i>paper</span>
+      <span class="pill mkt">SOL-PERP</span>
+      <button class="btn" id="run">▶ engage</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: the living culture -->
+    <div class="col">
+      <div class="card">
+        <h2>Culture — 64-channel MEA<span class="tag" id="clstat">idle · 0 spk/s</span></h2>
+        <canvas id="mea"></canvas>
+        <canvas id="raster"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--cell)"></i>long cluster (buy pressure)</span>
+          <span><i style="background:var(--down)"></i>short cluster (sell pressure)</span>
+          <span><i style="background:var(--stim)"></i>stimulation / reward feedback</span>
+          <span><i style="background:#3a3350"></i>association channels</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Closed loop<span class="tag">read → decide → order → settle → stimulate</span></h2>
+        <div id="log" aria-live="polite"></div>
+      </div>
+
+      <div class="card">
+        <h2>Under the hood — where each stage hits a real API</h2>
+        <div class="uth">
+          <b>READ</b><code>with cl.open() as n: samples = n.read(256)  &nbsp;# cl-sdk / MEA</code>
+          <b>DECIDE</b><code>net = (long_hz − short_hz) / (long_hz + short_hz)</code>
+          <b>MARK</b><code>GET perp-api.phoenix.trade/v1/market/SOL/mark-price</code>
+          <b>ORDER</b><code>POST perp-api.phoenix.trade/v1/ix/place-isolated-market-order</code>
+          <b>STIM</b><code>n.stim(ChannelSet(win), StimDesign(160,-1.0,160,1.0))</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: the terminal -->
+    <div class="col">
+      <div class="card">
+        <h2>SIM mark<span class="tag">simulated feed</span></h2>
+        <div style="display:flex;align-items:baseline;gap:10px">
+          <div class="big" id="mark">—</div>
+          <div class="sub" id="markchg">SOL / USDC</div>
+        </div>
+        <canvas id="spark"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>Position<span class="tag" id="posmode">isolated</span></h2>
+        <div class="rowline"><label>side / size</label><span class="v" id="p-size">flat</span></div>
+        <div class="rowline"><label>entry</label><span class="v" id="p-entry">—</span></div>
+        <div class="rowline"><label>leverage</label><span class="v" id="p-lev">0.0×</span></div>
+        <div class="rowline"><label>liq. price</label><span class="v" id="p-liq">—</span></div>
+        <div class="rowline"><label>unrealized pnl</label><span class="v" id="p-upnl">0.00</span></div>
+        <div style="margin-top:8px">
+          <div class="rowline" style="border:none;padding-bottom:2px">
+            <label>margin health</label><span class="v" id="p-health">100%</span></div>
+          <div class="health"><i id="healthbar"></i></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Account<span class="tag">USDC collateral</span></h2>
+        <div class="rowline"><label>equity</label><span class="v" id="a-eq">1000.00</span></div>
+        <div class="rowline"><label>realized pnl</label><span class="v" id="a-real">0.00</span></div>
+        <div class="rowline"><label>fees paid</label><span class="v" id="a-fees">0.00</span></div>
+        <div class="rowline"><label>funding paid</label><span class="v" id="a-fund">0.00</span></div>
+        <div class="rowline"><label>trades / liquidations</label><span class="v" id="a-cnt">0 / 0</span></div>
+      </div>
+
+      <div class="card">
+        <h2>Controls</h2>
+        <div class="ctrl">
+          <div class="knob">
+            <div class="top"><span>conviction → leverage cap</span><b id="v-lev">3.0×</b></div>
+            <input type="range" id="s-lev" min="1" max="10" step="0.5" value="3" />
+          </div>
+          <div class="knob">
+            <div class="top"><span>spike threshold (percentile)</span><b id="v-thr">80</b></div>
+            <input type="range" id="s-thr" min="55" max="95" step="1" value="80" />
+          </div>
+          <div class="knob">
+            <div class="top"><span>market volatility</span><b id="v-vol">medium</b></div>
+            <input type="range" id="s-vol" min="1" max="9" step="1" value="4" />
+          </div>
+          <div class="toggle">
+            <span>reward learning (plasticity)</span>
+            <div class="sw on" id="t-learn" role="switch" aria-checked="true" tabindex="0"><i></i></div>
+          </div>
+          <button class="btn" id="reset" style="background:transparent;color:var(--mute);border:1px solid var(--line)">↺ reset culture &amp; account</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <b>This is a toy.</b> The neural culture, the market feed, and every fill are simulated in your browser — no wallet, no funds, no real orders. It maps to real interfaces (the <code>cl-sdk</code> neural API and the <a href="https://docs.phoenix.trade/api" target="_blank" rel="noopener">Phoenix API</a>) but is built for fun and intuition, not profit. Perpetual futures are leveraged instruments that can lose more than you deposit, and steering them with neural noise is closer to a slot machine wired to brain cells than to a strategy. Not financial advice.
+  </footer>
+</div>
+
+<script>
+"use strict";
+(function(){
+  const $ = id => document.getElementById(id);
+  const R = Math.random, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const fmt=(n,d=2)=>n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // gaussian
+  function gauss(){let u=0,v=0;while(!u)u=R();while(!v)v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+
+  /* ---------------- state ---------------- */
+  const GRID=8, N=GRID*GRID;             // 64 electrodes
+  const SAMPLE_MEAN=170;                 // mirrors CL_SDK_SAMPLE_MEAN default
+  let cfg={lev:3, thrPct:80, vol:4, learn:true};
+
+  // electrode roles by column: 0-2 long, 5-7 short, 3-4 association
+  const role=[], baseRate=[], flare=new Float32Array(N), reward=new Float32Array(N);
+  for(let i=0;i<N;i++){
+    const col=i%GRID;
+    role[i]= col<=2?'long' : col>=5?'short':'assoc';
+    baseRate[i]=0.9+R()*0.5;             // relative excitability
+  }
+  let acct, pos, mark, markHist, spikesWin, running=false, tBin=0, liveSpk=0;
+  let mood=0, moodPhase=0, moodNoise=0;   // network excitability — population up/down states
+  let markAnchor=150;                     // price mean-reverts toward this
+
+  function fresh(){
+    acct={cash:1000, realized:0, fees:0, funding:0, trades:0, liqs:0};
+    pos={size:0, entry:0};               // size in SOL, +long / -short
+    mark=150+ (R()*20-10);               // simulated SOL mark, clearly not a live quote
+    markHist=Array.from({length:120},()=>mark);
+    spikesWin={long:0,short:0,frames:0};
+    for(let i=0;i<N;i++){flare[i]=0;reward[i]=0;baseRate[i]=0.9+R()*0.5;}
+    tBin=0; moodPhase=R()*6.283; mood=0; moodNoise=0; markAnchor=mark;
+    render(); drawSpark();
+  }
+
+  /* ---------------- neural sim (Poisson-ish, cl-sdk flavored) ------------- */
+  // returns spikes this frame; feeds windowed counts for the decision bin
+  function stepNeurons(dt){
+    liveSpk=0;
+    const thr = cfg.thrPct/100;
+    // network excitability drifts (up/down states) so the two clusters diverge
+    moodPhase += dt*0.013;
+    moodNoise += (-moodNoise*0.04 + gauss()*0.09)*dt; moodNoise=clamp(moodNoise,-0.5,0.5);
+    mood = clamp(Math.sin(moodPhase)*0.85 + moodNoise, -1.2, 1.2);
+    const driveL = 1 + mood*0.55, driveS = 1 - mood*0.55;
+    for(let i=0;i<N;i++){
+      const drive = role[i]==='long'?driveL : role[i]==='short'?driveS : 1;
+      // instantaneous "sample" ~ Poisson mean, scaled by excitability + reward learning
+      const lift = (1 + reward[i]*0.9) * Math.max(0.05, drive);
+      const lambda = SAMPLE_MEAN*baseRate[i]*lift/1000; // expected spikes per ms scale
+      // draw a noisy sample, spike if it crosses the percentile threshold
+      const s = Math.max(0, lambda*(6*dt) + gauss()*0.5);
+      const spiked = s > (thr*1.4) ? 1 : (R() < s*0.16 ? 1 : 0);
+      if(spiked){
+        flare[i]=1; liveSpk++;
+        if(role[i]==='long')  spikesWin.long++;
+        if(role[i]==='short') spikesWin.short++;
+      } else {
+        flare[i]*=0.82;
+      }
+      reward[i]*=0.965;                   // reward trace decays
+    }
+    spikesWin.frames++;
+  }
+
+  /* ---------------- market sim ---------------- */
+  function stepMarket(dt){
+    const vol = (cfg.vol/9)*0.003 + 0.0006;                   // per-frame shock size
+    const revert = 0.0004*Math.log(mark/markAnchor);          // pull back toward anchor
+    mark *= 1 + (gauss()*vol - revert)*Math.sqrt(Math.max(dt,0.001));
+    mark = clamp(mark, 5, 100000);
+    markHist.push(mark); if(markHist.length>240) markHist.shift();
+  }
+
+  /* ---------------- the closed loop (one decision bin) ------------- */
+  const TAKER=0.0006, MAINT=0.05;        // 6bps taker fee, 5% maintenance margin
+  function decisionBin(){
+    tBin++;
+    const L=spikesWin.long, S=spikesWin.short, fr=Math.max(1,spikesWin.frames);
+    const lHz=L/fr*60, sHz=S/fr*60;
+    const net = (L-S)/(L+S+8);           // [-1,1] conviction, +8 keeps it calm when quiet
+    spikesWin={long:0,short:0,frames:0};
+
+    log('READ', 'g-read', `long ${lHz.toFixed(0).padStart(3)} · short ${sHz.toFixed(0).padStart(3)} · net ${signed(net,2)}`);
+
+    // settle funding occasionally
+    if(tBin%12===0 && pos.size!==0){
+      const f = Math.abs(pos.size*mark)*0.0001*Math.sign(pos.size);
+      acct.funding+=Math.abs(f); acct.cash-=Math.abs(f);
+      log('FUND','g-fund',`funding settled −${fmt(Math.abs(f))} USDC`);
+    }
+
+    // desired signed exposure (SOL) from conviction
+    const equity = acctEquity();
+    const deadband=0.05;
+    let target = 0;
+    if(Math.abs(net)>deadband){
+      target = (net*cfg.lev*equity)/mark;      // SOL
+    }
+    const delta = target - pos.size;
+    const minTrade = (0.06*equity)/mark;       // ignore dust
+
+    if(Math.abs(delta) > minTrade && equity>1){
+      log('DECIDE','g-dec',`conviction ${signed(net,2)} → target ${signed(target,2)} SOL (${(Math.abs(net)*cfg.lev).toFixed(1)}× cap)`);
+      execMarket(delta);
+    } else {
+      log('DECIDE','g-dec',`conviction ${signed(net,2)} — hold`);
+    }
+
+    settleAndTeach(net);
+    render();
+  }
+
+  function execMarket(delta){
+    const side = delta>0 ? 'BUY':'SELL';
+    const slip = 1 + Math.sign(delta)*(0.0004 + R()*0.0006);
+    const px = mark*slip;
+    const notional = Math.abs(delta*px);
+    const fee = notional*TAKER;
+    acct.fees+=fee; acct.cash-=fee;
+
+    // realize pnl on the portion that reduces/flips the position
+    if(pos.size!==0 && Math.sign(delta)!==Math.sign(pos.size)){
+      const closed=Math.min(Math.abs(delta),Math.abs(pos.size))*Math.sign(pos.size);
+      const r = closed*(px-pos.entry);
+      acct.realized+=r; acct.cash+=r;
+    }
+    // new average entry — only re-average when ADDING; keep entry when reducing
+    const newSize=pos.size+delta;
+    if(pos.size===0 || Math.sign(newSize)!==Math.sign(pos.size)){
+      pos.entry = px;                                                    // opening or flipping
+    } else if (Math.abs(newSize) > Math.abs(pos.size)){
+      pos.entry = (pos.entry*Math.abs(pos.size)+px*Math.abs(delta))/Math.abs(newSize); // adding
+    }                                                                    // else reducing: unchanged
+    pos.size=Math.abs(newSize)<1e-6?0:newSize;
+    acct.trades++;
+
+    log('ORDER', side==='BUY'?'g-buy':'g-sell',
+        `${side} ${fmt(Math.abs(delta))} SOL @ ~${fmt(px)}  ·  isolated market`);
+    log('FILL','g-fill',`filled ${signed(delta,3)} SOL · fee ${fmt(fee)} · pos ${signed(pos.size,3)} SOL`);
+  }
+
+  function settleAndTeach(net){
+    // liquidation check
+    const eq=acctEquity();
+    const notional=Math.abs(pos.size*mark);
+    if(pos.size!==0 && (eq < notional*MAINT || eq<=0)){
+      const loss=pos.size*(mark-pos.entry);
+      acct.realized+=loss; acct.cash+=loss; acct.liqs++;
+      log('LIQ','g-liq',`LIQUIDATED ${signed(pos.size,2)} SOL · realized ${signed(loss)} USDC`);
+      pos.size=0; pos.entry=0;
+      punish();                                  // stress the whole culture
+      if(acctEquity()<1){ log('LIQ','g-liq','collateral exhausted — auto reset in 3s'); setTimeout(fresh,3000);}
+      return;
+    }
+    // reward the cluster whose side is currently winning
+    if(pos.size!==0){
+      const winning = pos.size>0 ? 'long':'short';
+      const inProfit = (pos.size>0 ? mark>pos.entry : mark<pos.entry);
+      if(inProfit){
+        rewardCluster(winning);
+        log('STIM','g-stim',`reward → ${winning.toUpperCase()} cluster · StimDesign(160,-1.0,160,1.0)`);
+      } else {
+        rewardCluster(winning==='long'?'short':'long', true);
+        log('STIM','g-stim',`noisy stim → losing side · burst(unpredictable)`);
+      }
+    }
+  }
+
+  function rewardCluster(which, noisy=false){
+    for(let i=0;i<N;i++){
+      if(role[i]===which){
+        reward[i]=Math.min(1, reward[i]+(noisy?0.25:0.55)+R()*0.2);
+        if(cfg.learn && !noisy) baseRate[i]=clamp(baseRate[i]+0.012,0.6,2.4);
+        if(cfg.learn && noisy)  baseRate[i]=clamp(baseRate[i]-0.006,0.6,2.4);
+      }
+    }
+  }
+  function punish(){ for(let i=0;i<N;i++){reward[i]=Math.min(1,0.5+R()*0.5); if(cfg.learn) baseRate[i]=clamp(baseRate[i]*0.97+0.02,0.6,2.4);} }
+
+  const acctEquity=()=> acct.cash + pos.size*(mark-pos.entry);
+
+  /* ---------------- rendering ---------------- */
+  const meaC=$('mea'), meaX=meaC.getContext('2d');
+  const rasC=$('raster'), rasX=rasC.getContext('2d');
+  const spkC=$('spark'), spkX=spkC.getContext('2d');
+  let rasterCol=0;
+
+  function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;
+    c.width=r.width*d;c.height=r.height*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return r;}
+  let meaR,rasR,spkR;
+  function fitAll(){meaR=fit(meaC);rasR=fit(rasC);spkR=fit(spkC);drawSpark();}
+  addEventListener('resize',fitAll);
+
+  function drawMEA(){
+    const w=meaR.width,h=meaR.height;
+    meaX.clearRect(0,0,w,h);
+    const pad=22, cw=(w-pad*2)/GRID, ch=(h-pad*2)/GRID, rad=Math.min(cw,ch)*0.30;
+    // region backdrops
+    meaX.fillStyle='rgba(77,225,255,.045)'; meaX.fillRect(pad-6,pad-6,cw*3+2,h-pad*2+12);
+    meaX.fillStyle='rgba(255,93,115,.045)'; meaX.fillRect(pad+cw*5-4,pad-6,cw*3+2,h-pad*2+12);
+    // electrodes
+    for(let i=0;i<N;i++){
+      const gx=i%GRID, gy=(i/GRID|0);
+      const x=pad+cw*gx+cw/2, y=pad+ch*gy+ch/2;
+      const baseCol = role[i]==='long'?'77,225,255': role[i]==='short'?'255,93,115':'120,110,150';
+      // dormant electrode
+      meaX.beginPath();meaX.arc(x,y,rad,0,7);meaX.fillStyle=`rgba(${baseCol},.16)`;meaX.fill();
+      // reward glow (amber)
+      if(reward[i]>0.05){
+        meaX.beginPath();meaX.arc(x,y,rad+2+reward[i]*7,0,7);
+        meaX.fillStyle=`rgba(255,176,32,${reward[i]*0.28})`;meaX.fill();
+      }
+      // spike flare
+      if(flare[i]>0.05){
+        const g=meaX.createRadialGradient(x,y,0,x,y,rad+flare[i]*13);
+        g.addColorStop(0,`rgba(${baseCol},${0.9*flare[i]})`);
+        g.addColorStop(1,`rgba(${baseCol},0)`);
+        meaX.fillStyle=g;meaX.beginPath();meaX.arc(x,y,rad+flare[i]*13,0,7);meaX.fill();
+        meaX.beginPath();meaX.arc(x,y,rad*0.7,0,7);meaX.fillStyle=`rgba(255,255,255,${0.7*flare[i]})`;meaX.fill();
+      }
+    }
+    // region labels
+    meaX.font='600 10px IBM Plex Mono';meaX.textBaseline='alphabetic';
+    meaX.fillStyle='rgba(77,225,255,.75)';meaX.fillText('LONG ▲',pad-4,14);
+    meaX.fillStyle='rgba(255,93,115,.75)';meaX.textAlign='right';meaX.fillText('▼ SHORT',w-pad+4,14);
+    meaX.textAlign='left';
+    // the "needle" — net bias tug of war
+    const net=biasSmooth;
+    const cx=w/2, ny=h-9, span=(w/2-pad-6);
+    meaX.strokeStyle='rgba(255,255,255,.10)';meaX.beginPath();meaX.moveTo(pad,ny);meaX.lineTo(w-pad,ny);meaX.stroke();
+    const nx=cx+net*span;
+    meaX.fillStyle= net>0?'#4DE1FF':net<0?'#FF5D73':'#948DA6';
+    meaX.beginPath();meaX.moveTo(nx,ny-6);meaX.lineTo(nx-4,ny+2);meaX.lineTo(nx+4,ny+2);meaX.closePath();meaX.fill();
+  }
+
+  function drawRaster(){
+    const w=rasR.width,h=rasR.height;
+    // scroll left by 1px column each frame, plot current spikes at right
+    const img=rasX.getImageData(2,0,w-2,h);
+    rasX.putImageData(img,0,0);
+    rasX.fillStyle='#0c0a11';rasX.fillRect(w-2,0,2,h);
+    for(let i=0;i<N;i++){
+      if(flare[i]>0.5){
+        const yy=(i/N)*h;
+        rasX.fillStyle= role[i]==='long'?'rgba(77,225,255,.9)':role[i]==='short'?'rgba(255,93,115,.9)':'rgba(150,140,175,.7)';
+        rasX.fillRect(w-2,yy,2,Math.max(1,h/N));
+      }
+    }
+  }
+
+  function drawSpark(){
+    if(!spkR)return;
+    const w=spkR.width,h=spkR.height,d=markHist;
+    spkX.clearRect(0,0,w,h);
+    let lo=Math.min(...d),hi=Math.max(...d);if(hi-lo<1e-6){hi+=1;lo-=1;}
+    const pad=8, X=i=>pad+(i/(d.length-1))*(w-pad*2), Y=v=>h-pad-((v-lo)/(hi-lo))*(h-pad*2);
+    const rising = d[d.length-1]>=d[0];
+    const col=rising?'70,229,160':'255,93,115';
+    // area
+    spkX.beginPath();spkX.moveTo(X(0),Y(d[0]));
+    for(let i=1;i<d.length;i++)spkX.lineTo(X(i),Y(d[i]));
+    spkX.lineTo(X(d.length-1),h);spkX.lineTo(X(0),h);spkX.closePath();
+    const g=spkX.createLinearGradient(0,0,0,h);g.addColorStop(0,`rgba(${col},.22)`);g.addColorStop(1,`rgba(${col},0)`);
+    spkX.fillStyle=g;spkX.fill();
+    // line
+    spkX.beginPath();spkX.moveTo(X(0),Y(d[0]));
+    for(let i=1;i<d.length;i++)spkX.lineTo(X(i),Y(d[i]));
+    spkX.strokeStyle=`rgb(${col})`;spkX.lineWidth=1.5;spkX.stroke();
+    // entry line
+    if(pos.size!==0){
+      const ey=Y(clamp(pos.entry,lo,hi));
+      spkX.setLineDash([4,4]);spkX.strokeStyle='rgba(236,232,242,.35)';
+      spkX.beginPath();spkX.moveTo(pad,ey);spkX.lineTo(w-pad,ey);spkX.stroke();spkX.setLineDash([]);
+    }
+  }
+
+  /* ---------------- panel render ---------------- */
+  let biasSmooth=0;
+  function render(){
+    const eq=acctEquity();
+    const notional=Math.abs(pos.size*mark);
+    const lev=eq>0?notional/eq:0;
+    const upnl=pos.size*(mark-pos.entry);
+
+    $('mark').textContent=fmt(mark);
+    const chg = markHist.length>1 ? (mark/markHist[Math.max(0,markHist.length-60)]-1)*100 : 0;
+    $('markchg').innerHTML=`SOL/USDC · <span class="${chg>=0?'up':'down'}">${signed(chg,2)}%</span>`;
+
+    if(pos.size===0){ $('p-size').textContent='flat'; $('p-size').className='v flat'; }
+    else{ const long=pos.size>0; $('p-size').innerHTML=`${long?'LONG':'SHORT'} ${fmt(Math.abs(pos.size))} SOL`;
+          $('p-size').className='v '+(long?'cyan':'down'); }
+    $('p-entry').textContent = pos.size?fmt(pos.entry):'—';
+    $('p-lev').textContent = lev.toFixed(1)+'×';
+    // liq price (isolated approx): entry adjusted by (1-maint) / leverage
+    let liq='—';
+    if(pos.size!==0 && lev>0){ const move=(1-MAINT)/lev; liq=fmt(pos.size>0?pos.entry*(1-move):pos.entry*(1+move)); }
+    $('p-liq').textContent=liq;
+    const up=$('p-upnl'); up.textContent=signed(upnl); up.className='v '+(upnl>0.005?'up':upnl<-0.005?'down':'flat');
+
+    const health=notional>0?clamp((eq/(notional*MAINT)-1)/ (1/MAINT-1),0,1):1;
+    $('p-health').textContent=Math.round(health*100)+'%';
+    const hb=$('healthbar');hb.style.width=(health*100)+'%';
+    hb.style.background = health<0.25?'var(--down)':health<0.5?'var(--stim)':'linear-gradient(90deg,var(--up),var(--cell))';
+
+    $('a-eq').textContent=fmt(eq);
+    setSigned('a-real',acct.realized);
+    $('a-fees').textContent=fmt(acct.fees);
+    $('a-fund').textContent=fmt(acct.funding);
+    $('a-cnt').textContent=`${acct.trades} / ${acct.liqs}`;
+
+    $('clstat').textContent = running?`live · ${liveSpk*10} spk/s`:'idle · 0 spk/s';
+  }
+  function setSigned(id,v){const e=$(id);e.textContent=signed(v);e.className='v '+(v>0.005?'up':v<-0.005?'down':'flat');}
+  function signed(v,d=2){return (v>=0?'+':'−')+fmt(Math.abs(v),d);}
+
+  /* ---------------- log ---------------- */
+  const logEl=$('log');const stageName={ 'g-read':'READ','g-dec':'DECIDE','g-buy':'ORDER','g-sell':'ORDER','g-fill':'FILL','g-stim':'STIM','g-liq':'LIQ','g-fund':'FUND'};
+  function log(stage,cls,msg){
+    const d=new Date();const t=d.toLocaleTimeString('en-GB',{hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0').slice(0,2);
+    const ln=document.createElement('div');ln.className='ln';
+    ln.innerHTML=`<span class="t">${t}</span><span class="g ${cls}">${stage.padEnd(6)}</span><span class="m">${msg}</span>`;
+    logEl.appendChild(ln);
+    while(logEl.children.length>160)logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop=logEl.scrollHeight;
+  }
+
+  /* ---------------- animation + timers ---------------- */
+  let raf, lastT=0, binTimer;
+  function frame(ts){
+    const dt=Math.min(3,(ts-lastT)/16.67||1);lastT=ts;
+    stepNeurons(dt); stepMarket(dt);
+    // smooth needle from running window
+    const inst=(spikesWin.long-spikesWin.short)/(spikesWin.long+spikesWin.short+6);
+    biasSmooth += (inst-biasSmooth)*0.06;
+    drawMEA(); if(!reduced) drawRaster(); drawSpark();
+    // update mark/pnl readouts smoothly between bins
+    $('mark').textContent=fmt(mark);
+    const upnl=pos.size*(mark-pos.entry);
+    const up=$('p-upnl');up.textContent=signed(upnl);up.className='v '+(upnl>0.005?'up':upnl<-0.005?'down':'flat');
+    raf=requestAnimationFrame(frame);
+  }
+
+  function start(){
+    if(running)return;running=true;
+    $('run').textContent='⏸ pause';$('run').classList.add('paused');
+    lastT=performance.now();raf=requestAnimationFrame(frame);
+    binTimer=setInterval(decisionBin, 800);
+    log('READ','g-read','culture online · cl.open() context acquired');
+  }
+  function stop(){
+    running=false;$('run').textContent='▶ engage';$('run').classList.remove('paused');
+    cancelAnimationFrame(raf);clearInterval(binTimer);render();
+  }
+
+  /* ---------------- controls ---------------- */
+  $('run').onclick=()=>running?stop():start();
+  $('reset').onclick=()=>{stop();logEl.innerHTML='';fresh();log('READ','g-read','culture & account reset');};
+  $('s-lev').oninput=e=>{cfg.lev=+e.target.value;$('v-lev').textContent=cfg.lev.toFixed(1)+'×';};
+  $('s-thr').oninput=e=>{cfg.thrPct=+e.target.value;$('v-thr').textContent=cfg.thrPct;};
+  const volName=['','glassy','calm','calm','medium','medium','choppy','choppy','wild','wild'];
+  $('s-vol').oninput=e=>{cfg.vol=+e.target.value;$('v-vol').textContent=volName[cfg.vol]||'medium';};
+  const tl=$('t-learn');
+  const toggleLearn=()=>{cfg.learn=!cfg.learn;tl.classList.toggle('on',cfg.learn);tl.setAttribute('aria-checked',cfg.learn);};
+  tl.onclick=toggleLearn; tl.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleLearn();}};
+
+  /* ---------------- boot ---------------- */
+  fitAll(); fresh();
+  log('READ','g-read','idle — press ENGAGE to bring the culture online');
+})();
+</script>
+</body>
+</html>
